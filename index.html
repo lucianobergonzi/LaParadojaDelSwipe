@@ -1,0 +1,558 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>La Paradoja del Swipe</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=DM+Serif+Display:ital@0;1&family=DM+Sans:wght@300;400;500;600&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --bg: #0C0C0F;
+    --bg2: #141418;
+    --bg3: #1C1C22;
+    --border: rgba(255,255,255,0.08);
+    --border2: rgba(255,255,255,0.14);
+    --text: #F0EEE9;
+    --text2: #9B9896;
+    --text3: #5A5856;
+    --accent: #E8DCC8;
+    --ph1: #7AB3E0;
+    --ph1bg: rgba(122,179,224,0.12);
+    --ph2: #E8A84A;
+    --ph2bg: rgba(232,168,74,0.12);
+    --ph3: #E07A6E;
+    --ph3bg: rgba(224,122,110,0.12);
+    --right: #7AB3E0;
+    --left: rgba(255,255,255,0.2);
+    --radius: 20px;
+    --radius-sm: 12px;
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
+
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: 'DM Sans', sans-serif;
+    min-height: 100vh;
+    display: flex;
+    align-items: flex-start;
+    justify-content: center;
+    padding: 0;
+    overflow-x: hidden;
+  }
+
+  .app {
+    width: 100%;
+    max-width: 480px;
+    min-height: 100vh;
+    padding: 2rem 1.25rem 3rem;
+    position: relative;
+  }
+
+  /* Grain overlay */
+  .app::before {
+    content: '';
+    position: fixed;
+    inset: 0;
+    background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 256 256' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='noise'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23noise)' opacity='0.04'/%3E%3C/svg%3E");
+    pointer-events: none;
+    z-index: 0;
+    opacity: .4;
+  }
+
+  .app > * { position: relative; z-index: 1; }
+  #main, .result, .card-arena, .card { position: relative; z-index: 2; }
+
+  /* Header */
+  .header { margin-bottom: 2rem; }
+  .eyebrow {
+    font-size: 10px;
+    font-weight: 600;
+    letter-spacing: .18em;
+    color: var(--text3);
+    text-transform: uppercase;
+    margin-bottom: .6rem;
+  }
+  .title {
+    font-family: 'DM Serif Display', serif;
+    font-size: clamp(26px, 7vw, 34px);
+    color: var(--accent);
+    line-height: 1.1;
+    margin-bottom: .5rem;
+    letter-spacing: -.01em;
+  }
+  .subtitle {
+    font-size: 13px;
+    color: var(--text2);
+    line-height: 1.7;
+    font-weight: 300;
+  }
+
+  /* Progress */
+  .prog-wrap { margin-bottom: 1.75rem; }
+  .prog-meta { display: flex; justify-content: space-between; margin-bottom: 8px; }
+  .prog-lbl { font-size: 12px; color: var(--text3); font-weight: 400; }
+  .prog-track { height: 1px; background: var(--border); border-radius: 1px; }
+  .prog-fill { height: 100%; background: var(--accent); border-radius: 1px; transition: width .5s ease; opacity: .6; }
+
+  /* Card arena */
+  .card-arena {
+    position: relative;
+    min-height: 260px;
+    margin-bottom: 1.5rem;
+    display: flex;
+    align-items: stretch;
+    justify-content: center;
+    overflow: hidden;
+    border-radius: var(--radius);
+  }
+
+  .card {
+    position: relative;
+    width: 100%;
+    background: var(--bg2);
+    border: 0.5px solid var(--border2);
+    border-radius: var(--radius);
+    padding: 1.75rem;
+    cursor: grab;
+    user-select: none;
+    transition: box-shadow .2s;
+    -webkit-transform: translateZ(0);
+    transform: translateZ(0);
+  }
+  .card.dragging { cursor: grabbing; transition: none; will-change: transform; }
+  .card:not(.dragging) { transition: transform .2s ease, opacity .2s ease, box-shadow .2s; }
+
+  .card-phase {
+    font-size: 10px;
+    font-weight: 600;
+    letter-spacing: .12em;
+    text-transform: uppercase;
+    padding: 3px 10px;
+    border-radius: 20px;
+    display: inline-block;
+    margin-bottom: 1.25rem;
+  }
+  .ph1 { background: var(--ph1bg); color: var(--ph1); }
+  .ph2 { background: var(--ph2bg); color: var(--ph2); }
+  .ph3 { background: var(--ph3bg); color: var(--ph3); }
+
+  .card-emoji { font-size: 38px; margin-bottom: 1rem; display: block; }
+
+  .card-title {
+    font-family: 'DM Serif Display', serif;
+    font-size: clamp(16px, 4.5vw, 20px);
+    color: var(--text);
+    margin-bottom: .6rem;
+    line-height: 1.3;
+    letter-spacing: -.01em;
+  }
+  .card-desc {
+    font-size: 13px;
+    color: var(--text2);
+    line-height: 1.7;
+    font-weight: 300;
+  }
+  .card-hint {
+    font-size: 11px;
+    color: var(--text3);
+    margin-top: 1.25rem;
+    text-align: center;
+    letter-spacing: .04em;
+  }
+
+  /* Overlays */
+  .like-ov, .nope-ov {
+    position: absolute;
+    top: 1.25rem;
+    font-size: 10px;
+    font-weight: 600;
+    letter-spacing: .12em;
+    text-transform: uppercase;
+    padding: 4px 12px;
+    border-radius: 20px;
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity .08s;
+  }
+  .like-ov { left: 1.25rem; background: var(--ph1bg); color: var(--ph1); }
+  .nope-ov { right: 1.25rem; background: var(--ph3bg); color: var(--ph3); }
+
+  /* Buttons */
+  .btns { display: flex; gap: 12px; justify-content: center; margin-bottom: 1.25rem; }
+  .swipe-btn {
+    flex: 1;
+    max-width: 180px;
+    padding: 13px 0;
+    border-radius: var(--radius-sm);
+    font-size: 13px;
+    font-weight: 500;
+    cursor: pointer;
+    border: 0.5px solid var(--border2);
+    transition: all .15s;
+    font-family: 'DM Sans', sans-serif;
+    letter-spacing: .02em;
+  }
+  .swipe-btn:active { transform: scale(.96); }
+  .btn-left { background: var(--bg3); color: var(--text2); }
+  .btn-left:hover { border-color: var(--ph3); color: var(--ph3); }
+  .btn-right { background: var(--accent); color: var(--bg); border-color: var(--accent); font-weight: 600; }
+  .btn-right:hover { opacity: .88; }
+
+  /* Tally */
+  .tally { display: flex; gap: 5px; justify-content: center; flex-wrap: wrap; margin-bottom: 1.5rem; }
+  .tally-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--border2); transition: background .3s; }
+  .tally-dot.right { background: var(--ph1); }
+  .tally-dot.left { background: var(--border2); opacity: .4; }
+
+  /* Result */
+  .result { display: none; animation: fadeUp .5s ease forwards; }
+  .result.show { display: block; }
+
+  @keyframes fadeUp {
+    from { opacity: 0; transform: translateY(16px); }
+    to { opacity: 1; transform: translateY(0); }
+  }
+
+  .r-eyebrow { font-size: 10px; font-weight: 600; letter-spacing: .18em; color: var(--text3); text-transform: uppercase; margin-bottom: .75rem; }
+  .r-pill { display: inline-block; font-size: 10px; font-weight: 600; letter-spacing: .1em; text-transform: uppercase; padding: 4px 12px; border-radius: 20px; margin-bottom: .875rem; }
+  .r-title { font-family: 'DM Serif Display', serif; font-size: clamp(20px, 5.5vw, 26px); color: var(--accent); margin-bottom: .625rem; line-height: 1.25; letter-spacing: -.01em; }
+  .r-desc { font-size: 13px; color: var(--text2); line-height: 1.75; font-weight: 300; margin-bottom: 1.5rem; }
+
+  .r-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 1.25rem; }
+  .r-card { background: var(--bg2); border: 0.5px solid var(--border); border-radius: var(--radius-sm); padding: .875rem 1rem; }
+  .r-card-lbl { font-size: 10px; font-weight: 600; letter-spacing: .1em; text-transform: uppercase; color: var(--text3); margin-bottom: 5px; }
+  .r-card-val { font-size: 14px; font-weight: 500; color: var(--text); line-height: 1.4; }
+
+  .r-section-lbl { font-size: 10px; font-weight: 600; letter-spacing: .1em; text-transform: uppercase; color: var(--text3); margin-bottom: .75rem; }
+
+  .r-bars { margin-bottom: 1.25rem; }
+  .bar-row { display: flex; align-items: center; gap: 10px; margin-bottom: 10px; }
+  .bar-name { font-size: 12px; color: var(--text2); width: 50px; flex-shrink: 0; }
+  .bar-track { flex: 1; height: 3px; background: var(--border); border-radius: 2px; overflow: hidden; }
+  .bar-fill { height: 100%; border-radius: 2px; transition: width .9s ease; width: 0; }
+  .bar-pct { font-size: 12px; color: var(--text3); width: 32px; text-align: right; font-variant-numeric: tabular-nums; }
+
+  .r-mechs { margin-bottom: 1.25rem; }
+  .r-tags { display: flex; flex-wrap: wrap; gap: 6px; }
+  .r-tag { font-size: 12px; background: var(--bg3); border: 0.5px solid var(--border); border-radius: 20px; padding: 4px 12px; color: var(--text2); font-weight: 400; }
+
+  .r-quote { border-left: 1px solid var(--border2); padding: 1rem 1.25rem; margin-bottom: 1.5rem; }
+  .r-qt { font-family: 'DM Serif Display', serif; font-style: italic; font-size: 14px; color: var(--accent); line-height: 1.8; margin-bottom: 6px; }
+  .r-qs { font-size: 11px; color: var(--text3); letter-spacing: .03em; }
+
+  .divider { height: 0.5px; background: var(--border); margin-bottom: 1.5rem; }
+
+  .restart-btn {
+    width: 100%;
+    background: transparent;
+    border: 0.5px solid var(--border2);
+    border-radius: var(--radius-sm);
+    padding: 13px;
+    font-size: 13px;
+    font-weight: 500;
+    color: var(--text2);
+    cursor: pointer;
+    font-family: 'DM Sans', sans-serif;
+    letter-spacing: .04em;
+    transition: all .15s;
+  }
+  .restart-btn:hover { border-color: var(--accent); color: var(--accent); }
+
+  .hidden { display: none !important; }
+
+  /* Lipovetsky credit */
+  .credit { text-align: center; font-size: 11px; color: var(--text3); margin-top: 2rem; letter-spacing: .04em; }
+</style>
+</head>
+<body>
+<div class="app">
+
+  <div id="main">
+    <div class="header">
+      <div class="eyebrow">Diagnóstico interactivo · 15 tarjetas aleatorias</div>
+      <div class="title">La Paradoja del Swipe</div>
+      <div class="subtitle">Cada partida es única. Swipe right si lo elegís, swipe left si lo rechazás. El sistema construirá tu perfil de consumidor.</div>
+    </div>
+
+    <div class="prog-wrap">
+      <div class="prog-meta">
+        <span class="prog-lbl" id="prog-txt">Tarjeta 1 de 15</span>
+        <span class="prog-lbl" id="prog-score">0 elegidas</span>
+      </div>
+      <div class="prog-track"><div class="prog-fill" id="prog-fill" style="width:0%"></div></div>
+    </div>
+
+    <div class="card-arena">
+      <div class="card" id="card">
+        <div class="like-ov" id="like-ov">Lo quiero</div>
+        <div class="nope-ov" id="nope-ov">Paso</div>
+        <span class="card-phase" id="c-phase"></span>
+        <span class="card-emoji" id="c-emoji"></span>
+        <div class="card-title" id="c-title"></div>
+        <div class="card-desc" id="c-desc"></div>
+        <div class="card-hint">← Paso &nbsp;·&nbsp; Lo quiero →</div>
+      </div>
+    </div>
+
+    <div class="btns">
+      <button class="swipe-btn btn-left" onclick="swipe(false)">← Paso</button>
+      <button class="swipe-btn btn-right" onclick="swipe(true)">Lo quiero →</button>
+    </div>
+
+    <div class="tally" id="tally"></div>
+  </div>
+
+  <div class="result" id="result">
+    <div class="r-eyebrow">Tu diagnóstico</div>
+    <div class="r-pill" id="r-pill"></div>
+    <div class="r-title" id="r-title"></div>
+    <div class="r-desc" id="r-desc"></div>
+    <div class="r-grid" id="r-grid"></div>
+    <div class="r-bars">
+      <div class="r-section-lbl">Distribución de fases</div>
+      <div class="bar-row"><span class="bar-name">Fase I</span><div class="bar-track"><div class="bar-fill" id="b1" style="background:var(--ph1)"></div></div><span class="bar-pct" id="p1">0%</span></div>
+      <div class="bar-row"><span class="bar-name">Fase II</span><div class="bar-track"><div class="bar-fill" id="b2" style="background:var(--ph2)"></div></div><span class="bar-pct" id="p2">0%</span></div>
+      <div class="bar-row"><span class="bar-name">Fase III</span><div class="bar-track"><div class="bar-fill" id="b3" style="background:var(--ph3)"></div></div><span class="bar-pct" id="p3">0%</span></div>
+    </div>
+    <div class="r-mechs">
+      <div class="r-section-lbl">Mecanismos que te capturaron</div>
+      <div class="r-tags" id="r-tags"></div>
+    </div>
+    <div class="divider"></div>
+    <div class="r-quote">
+      <div class="r-qt" id="r-qt"></div>
+      <div class="r-qs" id="r-qs"></div>
+    </div>
+    <button class="restart-btn" onclick="restart()">↺ &nbsp;Nueva partida aleatoria</button>
+    <div class="credit">Basado en Gilles Lipovetsky · La felicidad paradójica (2007)</div>
+  </div>
+
+</div>
+
+<script>
+const DRAW = 15;
+
+const BANK = [
+  {ph:1,e:"🥫",t:"La lata de Heinz",d:"Tomate triturado, nombre impreso, precio fijo. Sin almacenero de barrio, sin regateo. Comprás la marca antes que el tomate.",m:"fidelidad a la marca"},
+  {ph:1,e:"📰",t:"El aviso en el diario",d:"Media página, tipografía elegante, slogan que se repite. La publicidad que llegaba a tu casa sin que la pidieras.",m:"publicidad masiva"},
+  {ph:1,e:"🍫",t:"La tableta de chocolate con logo",d:"Nestlé, Cadbury, Milka. La misma fórmula desde 1880. Comprás la marca antes que el sabor.",m:"fidelidad a la marca"},
+  {ph:1,e:"🚬",t:"El cigarrillo de marca",d:"Marlboro, Lucky Strike. El tabaco siempre existió, pero la marca lo convirtió en identidad. La publicidad hizo el resto.",m:"seducción publicitaria"},
+  {ph:1,e:"🥤",t:"La Coca-Cola de siempre",d:"Fundada en 1892. El producto no cambió pero el logo vale más que la fórmula. Primera gran lección del capitalismo de marca.",m:"fidelidad a la marca"},
+  {ph:1,e:"📦",t:"El catálogo por correo",d:"Sears, 1888. Podías pedir cualquier cosa desde tu casa y llegaba en tren. El comercio llegó antes que internet.",m:"democratización del consumo"},
+  {ph:1,e:"📺",t:"Ver los comerciales del entretiempo",d:"El partido para. Aparece el aviso. Lo ves, lo cantás, lo recordás. La publicidad que se mete sin pedir permiso.",m:"seducción publicitaria"},
+  {ph:2,e:"🚗",t:"Auto a crédito",d:"No tenés el dinero, pero podés tenerlo ahora. 36 cuotas. El acceso al sueño antes reservado para los que ya llegaron.",m:"crédito y diferimiento"},
+  {ph:2,e:"👟",t:"Las zapatillas que te definen",d:"No son para correr. Son para mostrar que pertenecés. El logo es una bandera. La tribu te reconoce por él.",m:"consumo de pertenencia"},
+  {ph:2,e:"🏖️",t:"Vacaciones en Cancún",d:"Todo incluido. El sueño del descanso como recompensa por trabajar. El ocio convertido en mercancía de masas.",m:"hedonismo experiencial"},
+  {ph:2,e:"🧊",t:"La heladera nueva",d:"En 1954 solo el 7% de los hogares tenía heladera. Para 1975, casi todos. El electrodoméstico como símbolo de haber llegado.",m:"democratización del confort"},
+  {ph:2,e:"💳",t:"La tarjeta de crédito",d:"Comprar sin tener. El futuro como garantía del presente. La cuota que permite el deseo inmediato.",m:"crédito y diferimiento"},
+  {ph:2,e:"🎮",t:"La consola de videojuegos",d:"Un aparato para cada pibe de la casa. La fase II multiplicó los objetos personales. El ocio como derecho individual.",m:"individualismo consumidor"},
+  {ph:2,e:"✈️",t:"El primer viaje en avión",d:"Antes era para ricos. Ahora es para la clase media con tarjeta. El lujo democratizado como promesa de la abundancia.",m:"democratización del confort"},
+  {ph:2,e:"🛋️",t:"El sillón de diseño",d:"Ya no alcanza con que sea cómodo. Tiene que verse bien, decir algo de vos, combinar con el ambiente.",m:"consumo identitario"},
+  {ph:2,e:"🍕",t:"Pizza a domicilio",d:"No salís a buscar la comida, la comida llega a vos. El confort como derecho adquirido de la sociedad de abundancia.",m:"comodidad como derecho"},
+  {ph:2,e:"🛒",t:"Llenar el changuito en el híper",d:"Góndolas infinitas, música ambiente, productos a la altura de tus ojos. Entraste a comprar leche y salís con el chango lleno.",m:"seducción del supermercado"},
+  {ph:3,e:"📱",t:'"Cinco minutos más" de TikTok antes de dormir',d:"Prometiste apagar el celu. Dos horas después seguís. El tiempo que creías tuyo ya pertenece al algoritmo.",m:"economía de la atención"},
+  {ph:3,e:"💊",t:'El ansiolítico para "llegar al viernes"',d:"Sin receta larga, sin consulta profunda. Una pastilla para aguantar la semana. El cuerpo gestionado como un sistema a optimizar.",m:"medicalización del consumo"},
+  {ph:3,e:"✈️",t:"El viaje para Instagram",d:"No es el destino lo que importa. Es la foto, el story, los likes. La experiencia vale si los demás la ven.",m:"consumo narcisista"},
+  {ph:3,e:"🎯",t:"Comprar lo que el algoritmo te sugirió",d:"No lo buscaste. Apareció. Y sin embargo lo compraste. El sistema ya sabe lo que querés antes que vos.",m:"resignación al sistema"},
+  {ph:3,e:"❤️",t:"Revisar quién vio tu historia cada 10 min",d:"Subiste algo y esperás. Los números cambian. Tu valor cotiza en tiempo real en el mercado de la atención.",m:"economía de la atención"},
+  {ph:3,e:"🎵",t:"Spotify a cualquier hora",d:"Música sin esperar, sin comprar, sin poseer. Acceso infinito a cambio de tu tiempo y tus datos.",m:"consumo continuo 24/7"},
+  {ph:3,e:"📦",t:"Compra en Shein a las 3am",d:"Sin horario, sin límite geográfico, sin pensarlo demasiado. El turboconsumismo que no conoce pausas ni fronteras.",m:"consumo continuo 24/7"},
+  {ph:3,e:"🧠",t:"El coach de productividad",d:"Pagás para aprender a gestionar mejor el tiempo que el sistema te robó. La solución al problema también es un producto.",m:"medicalización del consumo"},
+  {ph:3,e:"🍔",t:"Rappi en 20 minutos",d:"La espera es el enemigo. El turboconsumidor quiere todo ya, sin fricción, sin demora. La impaciencia se volvió norma.",m:"consumo continuo 24/7"},
+  {ph:3,e:"🎰",t:"Las microtransacciones del juego",d:"No comprás el juego, comprás dentro del juego. Moneda virtual, recompensas variables. La ludopatía empaquetada como entretenimiento.",m:"economía de la atención"},
+  {ph:3,e:"🏠",t:"Airbnb en lugar de hotel",d:"La experiencia auténtica, personalizada, única. Ya no alcanza con dormir bien: tiene que contar una historia.",m:"consumo experiencial"},
+  {ph:3,e:"🤳",t:"El unboxing que mirás sin comprar",d:"Ves a alguien abrir cajas durante una hora. El deseo sin la compra. El consumo como entretenimiento puro.",m:"economía de la atención"},
+  {ph:3,e:"⌚",t:"El smartwatch que mide todo",d:"Pasos, sueño, estrés, calorías. El cuerpo como dashboard. La autovigilancia convertida en forma de vida.",m:"medicalización del consumo"},
+  {ph:3,e:"🛍️",t:"El Cyber Monday a medianoche",d:"La cuenta regresiva, la oferta que vence, el stock limitado. La urgencia fabricada para que no pienses, solo compres.",m:"consumo impulsivo digital"},
+  {ph:3,e:"🧘",t:"El retiro de yoga de fin de semana",d:"Desconectarse cuesta dinero. La resistencia al sistema también es un producto. La paz interior tiene precio de mercado.",m:"hedonismo experiencial"},
+  {ph:3,e:"💻",t:"Suscripción a todo",d:"Netflix, Spotify, Adobe, gym, delivery. No poseés nada, accedés a todo. El consumo como flujo permanente que no para.",m:"consumo continuo 24/7"},
+  {ph:3,e:"🪞",t:"Rutina de skincare de 12 pasos",d:"Limpiador, tónico, sérum, contorno de ojos, crema, SPF. La piel como proyecto de optimización. La industria te enseñó a necesitar.",m:"medicalización del consumo"},
+];
+
+const PROFILES = {
+  1:{
+    pill:"Fase I — Consumidor de marca", pc:"ph1",
+    title:"Comprás con criterio. La marca es tu brújula.",
+    desc:"Tu perfil revela un consumidor anclado en la Fase I: la marca como garantía, la publicidad como educación, el producto como confianza. Resistís el hedonismo y la economía de la atención, pero el sistema igual te tiene: ya no comprás gramos de harina, comprás identidad empaquetada.",
+    qt:"Con la triple invención de la marca, el envasado y la publicidad aparece el consumidor de los tiempos modernos, que compra el producto sin la obligada mediación del comerciante, que juzga los productos más por su nombre que por su textura.",
+    qs:"— Lipovetsky, La felicidad paradójica, p. 26",
+    cards:[{l:"Fase predominante",v:"Fase I"},{l:"Perfil Lipovetsky",v:"Consumidor de marca"},{l:"Riesgo de captura",v:"Bajo"},{l:"Resistencia",v:"Alta"}]
+  },
+  2:{
+    pill:"Fase II — Hedonista consumidor", pc:"ph2",
+    title:"Comprás para sentirte. El placer es tu motor.",
+    desc:"Sos el turboconsumidor de la Fase II: vivís el hedonismo como derecho, el crédito como herramienta y el estatus como motivación silenciosa. La obsolescencia programada trabaja sin que lo notes. Siempre hay algo más nuevo, más cómodo, más tuyo.",
+    qt:"Ya no prescribe la renuncia, sino que pregona con letras de neón el nuevo Evangelio: 'Comprad, gozad, ésta es la gran verdad.'",
+    qs:"— Lipovetsky, La felicidad paradójica, p. 94",
+    cards:[{l:"Fase predominante",v:"Fase II"},{l:"Perfil Lipovetsky",v:"Turboconsumidor"},{l:"Riesgo de captura",v:"Moderado"},{l:"Resistencia",v:"Media"}]
+  },
+  3:{
+    pill:"Fase III — Hiperconsumidor", pc:"ph3",
+    title:"El sistema consume por vos. La autonomía es la ilusión.",
+    desc:"Tu perfil es el del hiperconsumidor de la Fase III: la economía de la atención opera sobre tu tiempo, el algoritmo anticipa tus deseos, y la medicalización convierte tu cuerpo en un proyecto de optimización permanente. El estadio III te liberó de las normas colectivas, pero te hizo más dependiente que nunca del mercado.",
+    qt:"Lo que define la época turboconsumista es un sistema de informaciones sin límite, sin obstáculos temporales ni espaciales.",
+    qs:"— Lipovetsky, La felicidad paradójica, p. 103",
+    cards:[{l:"Fase predominante",v:"Fase III"},{l:"Perfil Lipovetsky",v:"Hiperconsumidor"},{l:"Riesgo de captura",v:"Alto"},{l:"Resistencia",v:"Baja"}]
+  }
+};
+
+let deck=[], cur=0, rights=[], scores=[0,0,0], mechs=[];
+let startX=0, isDrag=false, curX=0, tx=0;
+
+function shuffle(a){const r=[...a];for(let i=r.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[r[i],r[j]]=[r[j],r[i]];}return r;}
+
+function dealDeck(){
+  const p1=BANK.filter(c=>c.ph===1);
+  const p2=BANK.filter(c=>c.ph===2);
+  const p3=BANK.filter(c=>c.ph===3);
+  return shuffle([...shuffle(p1).slice(0,3),...shuffle(p2).slice(0,4),...shuffle(p3).slice(0,8)]);
+}
+
+function buildTally(){
+  const t=document.getElementById('tally');
+  t.innerHTML='';
+  for(let i=0;i<DRAW;i++){const d=document.createElement('div');d.className='tally-dot';d.id=`dot-${i}`;t.appendChild(d);}
+}
+
+function renderCard(){
+  if(cur>=DRAW){showResult();return;}
+  const c=deck[cur];
+  const el=document.getElementById('card');
+  el.style.transform='';el.style.opacity='1';
+  const phases=['I','II','III'];
+  document.getElementById('c-phase').textContent=`Fase ${phases[c.ph-1]}`;
+  document.getElementById('c-phase').className='card-phase ph'+c.ph;
+  document.getElementById('c-emoji').textContent=c.e;
+  document.getElementById('c-title').textContent=c.t;
+  document.getElementById('c-desc').textContent=c.d;
+  document.getElementById('prog-txt').textContent=`Tarjeta ${cur+1} de ${DRAW}`;
+  document.getElementById('prog-fill').style.width=`${(cur/DRAW)*100}%`;
+  document.getElementById('like-ov').style.opacity='0';
+  document.getElementById('nope-ov').style.opacity='0';
+}
+
+function swipe(right){
+  const el=document.getElementById('card');
+  const dir=right?1:-1;
+  el.style.transition='transform .38s ease, opacity .38s ease';
+  el.style.transform=`translateX(${dir*500}px) rotate(${dir*14}deg)`;
+  el.style.opacity='0';
+  const c=deck[cur];
+  const dot=document.getElementById(`dot-${cur}`);
+  if(right){dot.classList.add('right');scores[c.ph-1]++;if(!mechs.includes(c.m))mechs.push(c.m);}
+  else dot.classList.add('left');
+  rights.push(right);
+  const chosen=rights.filter(Boolean).length;
+  document.getElementById('prog-score').textContent=`${chosen} elegida${chosen!==1?'s':''}`;
+  setTimeout(()=>{cur++;el.style.transition='none';renderCard();},400);
+}
+
+function showResult(){
+  document.getElementById('main').classList.add('hidden');
+  const total=scores.reduce((a,b)=>a+b,0)||1;
+  const dom=scores.indexOf(Math.max(...scores))+1;
+  const pr=PROFILES[dom];
+  const r=document.getElementById('result');
+  r.classList.add('show');
+  document.getElementById('r-pill').textContent=pr.pill;
+  document.getElementById('r-pill').className='r-pill '+pr.pc;
+  document.getElementById('r-title').textContent=pr.title;
+  document.getElementById('r-desc').textContent=pr.desc;
+  document.getElementById('r-qt').textContent=`"${pr.qt}"`;
+  document.getElementById('r-qs').textContent=pr.qs;
+  const grid=document.getElementById('r-grid');
+  grid.innerHTML='';
+  pr.cards.forEach(c=>{grid.innerHTML+=`<div class="r-card"><div class="r-card-lbl">${c.l}</div><div class="r-card-val">${c.v}</div></div>`;});
+  document.getElementById('r-tags').innerHTML=mechs.slice(0,7).map(m=>`<span class="r-tag">${m}</span>`).join('');
+  const pcts=scores.map(s=>Math.round((s/total)*100));
+  setTimeout(()=>{
+    ['b1','b2','b3'].forEach((id,i)=>{
+      document.getElementById(id).style.width=pcts[i]+'%';
+      document.getElementById(`p${i+1}`).textContent=pcts[i]+'%';
+    });
+  },150);
+}
+
+function restart(){
+  cur=0;rights=[];scores=[0,0,0];mechs=[];
+  deck=dealDeck();
+  document.getElementById('result').classList.remove('show');
+  document.getElementById('main').classList.remove('hidden');
+  buildTally();renderCard();
+  document.getElementById('prog-score').textContent='0 elegidas';
+  document.getElementById('prog-fill').style.width='0%';
+}
+
+// Mouse drag
+const card=document.getElementById('card');
+card.addEventListener('mousedown',e=>{startX=e.clientX;isDrag=true;card.classList.add('dragging');curX=0;});
+document.addEventListener('mousemove',e=>{
+  if(!isDrag)return;
+  curX=e.clientX-startX;
+  card.style.transition='none';
+  card.style.transform=`translateX(${curX}px) rotate(${curX*0.07}deg)`;
+  document.getElementById('like-ov').style.opacity=Math.min(1,curX/70);
+  document.getElementById('nope-ov').style.opacity=Math.min(1,-curX/70);
+});
+document.addEventListener('mouseup',()=>{
+  if(!isDrag)return;isDrag=false;card.classList.remove('dragging');
+  if(curX>90)swipe(true);
+  else if(curX<-90)swipe(false);
+  else{
+    card.style.transition='transform .25s ease';
+    card.style.transform='';
+    document.getElementById('like-ov').style.opacity=0;
+    document.getElementById('nope-ov').style.opacity=0;
+  }
+  curX=0;
+});
+
+// Touch
+let ty=0, touchLocked=false;
+card.addEventListener('touchstart',e=>{
+  tx=e.touches[0].clientX;
+  ty=e.touches[0].clientY;
+  touchLocked=false;
+  card.classList.add('dragging');
+},{passive:true});
+card.addEventListener('touchmove',e=>{
+  const dx=e.touches[0].clientX-tx;
+  const dy=e.touches[0].clientY-ty;
+  // Determine scroll vs swipe direction on first significant move
+  if(!touchLocked){
+    if(Math.abs(dx)<Math.abs(dy)){
+      // Vertical: let page scroll, abort drag
+      card.classList.remove('dragging');
+      card.style.transform='';
+      return;
+    }
+    touchLocked=true;
+  }
+  // Horizontal swipe: prevent page scroll
+  e.preventDefault();
+  card.style.transition='none';
+  card.style.transform=`translateX(${dx}px) rotate(${dx*0.07}deg)`;
+  document.getElementById('like-ov').style.opacity=Math.min(1,dx/70);
+  document.getElementById('nope-ov').style.opacity=Math.min(1,-dx/70);
+},{passive:false});
+card.addEventListener('touchend',e=>{
+  card.classList.remove('dragging');
+  touchLocked=false;
+  const dx=e.changedTouches[0].clientX-tx;
+  if(dx>90)swipe(true);
+  else if(dx<-90)swipe(false);
+  else{
+    card.style.transition='transform .25s ease';
+    card.style.transform='';
+    document.getElementById('like-ov').style.opacity=0;
+    document.getElementById('nope-ov').style.opacity=0;
+  }
+},{passive:true});
+
+deck=dealDeck();buildTally();renderCard();
+</script>
+</body>
+</html>
